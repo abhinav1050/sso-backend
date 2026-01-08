@@ -253,6 +253,10 @@ module API::V2
           optional :applicant_id,
                    type: String,
                    desc: 'Kyc applicant id.'
+          optional :state,
+                   type: String,
+                   values: { value: ->(p) { %w[active banned].include?(p) }, message: 'resource.user.invalid_state' },
+                   desc: 'User\'s state banned or active'
           requires :client_id,
                    types: String,
                    desc: 'Unique client id.'
@@ -265,7 +269,7 @@ module API::V2
           validate_signature?('user_update')
 
           declared_params = declared(params, include_missing: false)
-          user_params = declared_params.slice('username', 'first_name', 'last_name', 'role', 'applicant_id')
+          user_params = declared_params.slice('username', 'first_name', 'last_name', 'role', 'applicant_id', 'state')
 
           if params[:username]
             user = User.find_by('username=? and not id=?', user_params[:username], current_user.id)
