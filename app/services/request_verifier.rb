@@ -48,6 +48,7 @@ class RequestVerifier
       'role' => @body[:role],
       'kyc_status' => @body[:kyc_status],
       'applicant_id' => @body[:applicant_id],
+      'state' => @body[:state],
       'client_id' => @body[:client_id]
     }.compact
   end
