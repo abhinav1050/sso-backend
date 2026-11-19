@@ -1,4 +1,21 @@
 include:
-  project: stackflow_devops/shared_ci_cd
-  file: bc-sso.gitlab-ci.yml
-  ref: Development
+  project: blockchain/gitlab-workflows
+  file: blockchain-app.gitlab-ci.yml
+  ref: production
+
+variables:
+  ECR_REPO_NAME: "prod-sso-backend-blockmaze"
+
+pipeline_started:
+  extends: .pipeline_started
+
+sonar_scan:
+  extends: .sonar_scan
+
+docker_build_push:
+  extends: .docker_build_push
+
+gitops_image_update:
+  extends: .gitops_image_update
+
+ 
