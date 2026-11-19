@@ -171,6 +171,7 @@ module API::V2
         if user.time_before_resend && user.time_before_resend >= Time.now
           error!({ errors: ['identity.session.resend_time'] }, 422)
         end
+        limit_otp_send!(user, 'email')
 
         user.set_code
         publish_otp_confirmation(user, Barong::App.config.otp_domain)
@@ -198,6 +199,7 @@ module API::V2
           end
         end
 
+        limit_otp_send!(user, 'phone', phone_number: user.phone_number)
         user.set_phone_code
         send_verify_user(user, 'sms') unless user.role == 'mock'
         activity_record(user: user.id, action: options[:action],

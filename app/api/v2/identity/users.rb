@@ -211,6 +211,7 @@ module API::V2
               return status 201
             end
 
+            limit_otp_send!(current_user, 'confirm_email')
             publish_confirmation(current_user, Barong::App.config.domain)
             status 201
           end
@@ -287,6 +288,8 @@ module API::V2
 
             label = current_user.labels.find_by(key: 'login_email')
             error!({ errors: ['identity.email.not_active'] }, 422) unless label&.value.to_s == 'verified'
+
+            limit_otp_send!(current_user, 'reset_email')
 
             reset_token = SecureRandom.hex(10)
             token = codec.encode(sub: 'reset', email: current_user.email, uid: current_user.uid, reset_token: reset_token)
@@ -473,20 +476,25 @@ module API::V2
               error!({ errors: ['identity.email.not_active'] }, 422) unless label&.value.to_s == 'verified'
             end
 
-            expired, verify = if identifier == 'email'
-                                [user.code_expiry_date >= Time.now,
-                                 PlatformSetting.verify_service(user.phone_number, identifier).verify_email_user?(
-                                   code: params[:verification_otp], user: user
-                                 )]
-                              else
-                                [user.phone_code_expiry_date >= Time.now,
-                                 PlatformSetting.verify_service(user.phone_number).verify_phone_user?(
-                                   code: params[:verification_otp], user: user
-                                 )]
-                              end
+            expired = if identifier == 'email'
+                        user.code_expiry_date >= Time.now
+                      else
+                        user.phone_code_expiry_date >= Time.now
+                      end
             error!({ errors: ['identity.user.code_is_expired'] }, 422) unless expired
 
             unless user.role == 'mock'
+              verify = verify_code_with_limit!(user, identifier) do
+                if identifier == 'email'
+                  PlatformSetting.verify_service(user.phone_number, identifier).verify_email_user?(
+                    code: params[:verification_otp], user: user
+                  )
+                else
+                  PlatformSetting.verify_service(user.phone_number).verify_phone_user?(
+                    code: params[:verification_otp], user: user
+                  )
+                end
+              end
               error!({ errors: ['identity.user.verification_invalid'] }, 401) unless verify
             end
 
@@ -498,6 +506,7 @@ module API::V2
                           phone_time_before_resend: 1.minute.ago(Time.now),
                           phone_resend_counter: 0)
             end
+            OtpSendLimiter.clear_cooldown(user, identifier)
 
             unless user.update!(password: params[:password], password_enabled: true, password_reset_at: Time.now)
               error_note = { reason: user.errors.full_messages.to_sentence }.to_json

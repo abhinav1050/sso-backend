@@ -70,6 +70,9 @@ module API::V2
           if phone.time_before_resend && Time.now < phone.time_before_resend
             error!({ errors: ['resource.code.request_after.resend_time'] }, 404)
           end
+          limit_otp_send!(current_user, 'phone_verify', phone_number: phone_number,
+                                                        cooldown_error: 'resource.code.request_after.resend_time',
+                                                        cooldown_status: 404)
           phone.set_code
           send_confirmation(phone, declared_params[:channel])
 
@@ -109,6 +112,9 @@ module API::V2
           if phone.time_before_resend && Time.now < phone.time_before_resend
             error!({ errors: ['resource.code.request_after.resend_time'] }, 404)
           end
+          limit_otp_send!(current_user, 'phone_verify', phone_number: phone_number,
+                                                        cooldown_error: 'resource.code.request_after.resend_time',
+                                                        cooldown_status: 404)
           phone.set_code
           send_confirmation(phone, declared_params[:channel])
 
@@ -148,10 +154,15 @@ module API::V2
 
           error!({ errors: ['resource.phone.code_is_expired'] }, 422) unless phone.code_expiry_date >= Time.now
 
-          verification = PlatformSetting.verify_service(phone_number)
-                                        .verify_code?(number: phone_number,
-                                                      code: declared_params[:verification_code],
-                                                      user: current_user)
+          verification = verify_code_with_limit!(
+            current_user, 'phone_verify',
+            expire_code: -> { phone.update(code_expiry_date: 1.minute.ago(Time.now)) }
+          ) do
+            PlatformSetting.verify_service(phone_number)
+                           .verify_code?(number: phone_number,
+                                         code: declared_params[:verification_code],
+                                         user: current_user)
+          end
 
           error!({ errors: ['resource.phone.verification_invalid'] }, 404) unless verification
 

@@ -127,6 +127,20 @@ Barong::App.define do |config|
   config.set(:device_jwt_refresh_exp_time, '604800', type: :integer)
   config.set(:opaque_jwt_access_length, '64', type: :integer)
 
+  # One-time code (email/SMS) brute-force protection ----------------
+  # Digits in login/reset codes. Raising this needs client apps that accept longer codes.
+  config.set(:otp_code_length, '4', type: :integer)
+  # Wrong guesses allowed per account in otp_attempts_window seconds, and per 24 hours.
+  config.set(:otp_max_attempts, '5', type: :integer)
+  config.set(:otp_attempts_window, '900', type: :integer)
+  config.set(:otp_daily_max_attempts, '20', type: :integer)
+  # Code/verification-email sends: seconds between sends per account, caps per
+  # account (and per destination phone number), and per client IP. 0 disables a cap.
+  config.set(:otp_send_cooldown, '60', type: :integer)
+  config.set(:otp_send_max_per_hour, '5', type: :integer)
+  config.set(:otp_send_max_per_day, '10', type: :integer)
+  config.set(:otp_send_ip_max_per_hour, '50', type: :integer)
+
   # Email configurations --------------------------------------------
   config.set(:disable_fake_mail, false)
   config.set(:sanitize_email_enabled, true)

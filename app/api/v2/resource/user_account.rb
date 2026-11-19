@@ -10,6 +10,7 @@ module API::V2
           unless current_user.time_before_resend.nil?
             error!({ errors: ['resource.user.resend_time'] }, 422) unless current_user.time_before_resend <= Time.now
           end
+          limit_otp_send!(current_user, 'email', cooldown_error: 'resource.user.resend_time')
           current_user.set_code
           publish_otp_confirmation(current_user, Barong::App.config.otp_domain)
           activity_record(user: current_user.id, action: 'user::account_delete::email_otp',
@@ -28,8 +29,10 @@ module API::V2
         delete '/delete-account' do
           error!({ errors: ['resource.user.code_is_expired'] }, 422) if current_user.code_expiry_date < Time.now
 
-          verification = PlatformSetting.verify_service(current_user.phone_number, 'email')
+          verification = verify_code_with_limit!(current_user, 'email') do
+            PlatformSetting.verify_service(current_user.phone_number, 'email')
                            .verify_email_user?(code: params[:verification_code], user: current_user)
+          end
           error!({ errors: ['resource.user.verification_invalid'] }, 422) unless verification
 
           current_user.update(code_expiry_date: 1.minute.ago(Time.now),

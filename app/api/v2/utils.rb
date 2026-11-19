@@ -22,6 +22,31 @@ module API::V2
       return ip
     end
 
+    # Runs the code comparison in the block under the per-account attempt limit
+    # (see OtpAttemptLimiter). Returns the block's result, or responds 429 once
+    # too many wrong codes have been tried for this account.
+    def verify_code_with_limit!(user, channel, expire_code: nil, &block)
+      OtpAttemptLimiter.new(user, channel, expire_code: expire_code).attempt(&block)
+    rescue OtpAttemptLimiter::TooManyAttempts
+      Rails.logger.warn(message: 'OTP attempt limit reached', user_uid: user.uid,
+                        channel: channel, ip: remote_ip, path: request.path)
+      error!({ errors: ['otp.too_many_attempts'] }, 429)
+    end
+
+    # Call right before sending a code or verification email (see OtpSendLimiter).
+    # Responds with the endpoint's usual "resend too soon" error during the
+    # cooldown, and 429 identity.session.too_many_resend once a cap is reached.
+    def limit_otp_send!(user, channel, phone_number: nil,
+                        cooldown_error: 'identity.session.resend_time', cooldown_status: 422)
+      OtpSendLimiter.new(user: user, channel: channel, phone_number: phone_number, ip: remote_ip).check!
+    rescue OtpSendLimiter::Cooldown
+      error!({ errors: [cooldown_error] }, cooldown_status)
+    rescue OtpSendLimiter::TooMany => e
+      Rails.logger.warn(message: 'OTP send limit reached', scope: e.scope, user_uid: user.uid,
+                        channel: channel, ip: remote_ip, path: request.path)
+      error!({ errors: ['identity.session.too_many_resend'] }, 429)
+    end
+
     def code_error!(errors, code)
       final = errors.inject([]) do |result, (key, errs)|
         result.concat(

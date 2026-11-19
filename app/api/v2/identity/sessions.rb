@@ -280,20 +280,25 @@ module API::V2
             activity_record(user: user.id, action: 'login::2fa', result: 'succeed', topic: 'session')
           end
 
-          expired, verify = if request_from == 'email'
-                              [user.code_expiry_date >= Time.now,
-                               PlatformSetting.verify_service(user.phone_number, request_from).verify_email_user?(
-                                 code: declared_params[:verification_code], user: user
-                               )]
-                            else
-                              [user.phone_code_expiry_date >= Time.now,
-                               PlatformSetting.verify_service(user.phone_number).verify_phone_user?(
-                                 code: declared_params[:verification_code], user: user
-                               )]
-                            end
+          expired = if request_from == 'email'
+                      user.code_expiry_date >= Time.now
+                    else
+                      user.phone_code_expiry_date >= Time.now
+                    end
           error!({ errors: ['identity.session.code_is_expired'] }, 422) unless expired
 
           unless user.role == 'mock'
+            verify = verify_code_with_limit!(user, request_from) do
+              if request_from == 'email'
+                PlatformSetting.verify_service(user.phone_number, request_from).verify_email_user?(
+                  code: declared_params[:verification_code], user: user
+                )
+              else
+                PlatformSetting.verify_service(user.phone_number).verify_phone_user?(
+                  code: declared_params[:verification_code], user: user
+                )
+              end
+            end
             error!({ errors: ['identity.session.verification_invalid'] }, 401) unless verify
           end
 
@@ -307,6 +312,7 @@ module API::V2
                         phone_resend_counter: 0)
             user.update_label('login_phone')
           end
+          OtpSendLimiter.clear_cooldown(user, request_from)
 
           if user.state == 'pending'
             user.update_label('social', status: 'created')

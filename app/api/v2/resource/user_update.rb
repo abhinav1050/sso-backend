@@ -49,6 +49,7 @@ module API::V2
             end
           end
 
+          limit_otp_send!(current_user, 'email', cooldown_error: 'user.email.resend_time')
           current_user.update!(latest_email: declared_params[:email])
 
           current_user.set_code
@@ -86,10 +87,11 @@ module API::V2
 
           error!({ errors: ['resource.user.code_is_expired'] }, 422) unless current_user.code_expiry_date >= Time.now
 
-          unless PlatformSetting.verify_service(current_user.phone_number, 'email')
-                                .verify_email_user?(code: declared_params[:verification_code], user: current_user)
-            error!({ errors: ['resource.user.verification_invalid'] }, 422)
+          verified = verify_code_with_limit!(current_user, 'email') do
+            PlatformSetting.verify_service(current_user.phone_number, 'email')
+                           .verify_email_user?(code: declared_params[:verification_code], user: current_user)
           end
+          error!({ errors: ['resource.user.verification_invalid'] }, 422) unless verified
 
           user = User.find_by('email=? and not id=?', declared_params[:email], current_user.id)
           ActiveRecord::Base.transaction do
@@ -159,6 +161,8 @@ module API::V2
             user.update!(older_phone: user.phone_number)
           end
 
+          limit_otp_send!(current_user, 'phone', phone_number: phone_number,
+                                                cooldown_error: 'user.phone_number.resend_time')
           current_user.update!(latest_phone: phone_number)
 
           current_user.set_phone_code
@@ -200,10 +204,11 @@ module API::V2
           # Temp update the latest phone number in the phone number field, so it can be used while verification
           current_user.phone_number = current_user.latest_phone
 
-          unless PlatformSetting.verify_service(phone_number)
-                                .verify_phone_user?(code: declared_params[:verification_code], user: current_user)
-            error!({ errors: ['resource.user.verification_invalid'] }, 422)
+          verified = verify_code_with_limit!(current_user, 'phone') do
+            PlatformSetting.verify_service(phone_number)
+                           .verify_phone_user?(code: declared_params[:verification_code], user: current_user)
           end
+          error!({ errors: ['resource.user.verification_invalid'] }, 422) unless verified
 
           current_user.reload
 
