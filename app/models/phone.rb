@@ -70,7 +70,7 @@ class Phone < ApplicationRecord
   end
 
   def set_code
-    update(code: rand.to_s[2..5],
+    update(code: User.generate_otp_code,
            time_before_resend: 1.minute.from_now,
            code_expiry_date: 5.minutes.from_now)
   end

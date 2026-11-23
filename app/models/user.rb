@@ -214,14 +214,19 @@ class User < ApplicationRecord
     label.save!
   end
 
+  # Cryptographically random, zero-padded numeric code.
+  def self.generate_otp_code(length = Barong::App.config.otp_code_length)
+    SecureRandom.random_number(10**length).to_s.rjust(length, '0')
+  end
+
   def set_code
-    update(code: rand.to_s[2..5],
+    update(code: User.generate_otp_code,
            time_before_resend: 1.minute.from_now,
            code_expiry_date: 5.minutes.from_now)
   end
 
   def set_phone_code
-    update(phone_code: rand.to_s[2..5],
+    update(phone_code: User.generate_otp_code,
            phone_time_before_resend: 1.minute.from_now,
            phone_code_expiry_date: 5.minutes.from_now,
            phone_resend_counter: self&.phone_resend_counter.to_i + 1)
